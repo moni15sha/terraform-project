@@ -2,26 +2,33 @@ name: Terraform CI/CD
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
+  id-token: write
   contents: read
 
 env:
   TF_VERSION: "1.10.5"
   AWS_REGION: "ap-south-1"
-  AWS_DEFAULT_REGION: "ap-south-1"
-  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  ROLE_ARN: "arn:aws:iam::219818469873:role/github-actions-terraform-role"
 
 jobs:
   plan:
     name: Format, Init, Validate, Plan
     runs-on: ubuntu-latest
+
     steps:
       - name: 1. Checkout
         uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC no keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -57,9 +64,16 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     environment: production
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC no keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -82,12 +96,14 @@ jobs:
         id: out
         run: |
           terraform output
+
           echo "url=$(terraform output -raw application_url)" >> "$GITHUB_OUTPUT"
           echo "instance=$(terraform output -raw ec2_instance_id)" >> "$GITHUB_OUTPUT"
           echo "eip=$(terraform output -raw elastic_ip)" >> "$GITHUB_OUTPUT"
           echo "bucket=$(terraform output -raw s3_bucket_name)" >> "$GITHUB_OUTPUT"
           echo "role=$(terraform output -raw iam_role_name)" >> "$GITHUB_OUTPUT"
           echo "sg=$(terraform output -raw security_group_id)" >> "$GITHUB_OUTPUT"
+
           {
             echo "## Deployment Outputs"
             echo "| Output | Value |"
@@ -102,31 +118,56 @@ jobs:
       - name: 10. Infrastructure Validation
         run: |
           set -e
+
           echo "== EC2 =="
-          aws ec2 describe-instances --instance-ids ${{ steps.out.outputs.instance }} --query "Reservations[0].Instances[0].[InstanceId,State.Name,PublicIpAddress]" --output table
+
+          aws ec2 describe-instances \
+            --instance-ids ${{ steps.out.outputs.instance }} \
+            --query "Reservations[0].Instances[0].[InstanceId, State.Name, PublicIpAddress]" \
+            --output table
 
           echo "== Elastic IP =="
-          aws ec2 describe-addresses --public-ips ${{ steps.out.outputs.eip }} --output table
+
+          aws ec2 describe-addresses \
+            --public-ips ${{ steps.out.outputs.eip }} \
+            --output table
 
           echo "== Security Group =="
-          aws ec2 describe-security-groups --group-ids ${{ steps.out.outputs.sg }} --query "SecurityGroups[0].IpPermissions" --output table
+
+          aws ec2 describe-security-groups \
+            --group-ids ${{ steps.out.outputs.sg }} \
+            --query "SecurityGroups[0].IpPermissions" \
+            --output table
 
           echo "== S3 =="
-          aws s3api get-bucket-versioning --bucket ${{ steps.out.outputs.bucket }}
-          aws s3api get-bucket-encryption --bucket ${{ steps.out.outputs.bucket }}
-          aws s3api get-public-access-block --bucket ${{ steps.out.outputs.bucket }}
+
+          aws s3api get-bucket-versioning \
+            --bucket ${{ steps.out.outputs.bucket }}
+
+          aws s3api get-bucket-encryption \
+            --bucket ${{ steps.out.outputs.bucket }}
+
+          aws s3api get-public-access-block \
+            --bucket ${{ steps.out.outputs.bucket }}
 
           echo "== IAM Role =="
-          aws iam get-role --role-name ${{ steps.out.outputs.role }} --query "Role.[RoleName,Arn]" --output table
+
+          aws iam get-role \
+            --role-name ${{ steps.out.outputs.role }} \
+            --query "Role.[RoleName, Arn]" \
+            --output table
 
           echo "== Web Server =="
+
           for i in $(seq 1 30); do
-            if curl -sf ${{ steps.out.outputs.url }} > /dev/null; then
+            if curl -sf "${{ steps.out.outputs.url }}" > /dev/null; then
               echo "Web server is UP at ${{ steps.out.outputs.url }}"
               exit 0
             fi
+
             echo "Waiting... ($i/30)"
             sleep 10
           done
+
           echo "Web server not reachable"
           exit 1
