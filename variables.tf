@@ -1,41 +1,28 @@
-variable "aws_region" {
-  description = "AWS region"
-  type        = string
-  default     = "ap-south-1"
-}
-
-variable "project_name" {
-  description = "Project name prefix"
-  type        = string
-  default     = "project03"
+variable "name" {
+  type = string
 }
 
 variable "environment" {
-  description = "Environment name"
-  type        = string
-  default     = "dev"
+  type = string
 }
 
-variable "vpc_cidr" {
-  description = "VPC CIDR block"
-  type        = string
-  default     = "10.0.0.0/16"
+variable "vpc_id" {
+  type = string
 }
 
-variable "public_subnet_cidrs" {
-  description = "Two public subnet CIDRs"
-  type        = list(string)
-  default     = ["10.0.1.0/24", "10.0.2.0/24"]
+variable "subnet_id" {
+  type = string
 }
 
 variable "instance_type" {
-  description = "EC2 instance type"
-  type        = string
-  default     = "t3.micro"
+  type = string
 }
 
 variable "ami_id" {
-  description = "AMI ID (leave empty for latest Amazon Linux 2023)"
-  type        = string
-  default     = ""
+  type    = string
+  default = ""
+}
+
+variable "instance_profile_name" {
+  type = string
 }
