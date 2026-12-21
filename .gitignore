@@ -1,0 +1,18 @@
+# Terraform state - never commit
+*.tfstate
+*.tfstate.*
+*.tflock
+
+# Local Terraform folder
+.terraform/
+
+# Plan files
+tfplan
+*.tfplan
+plan.txt
+
+# Logs and secrets
+crash.log
+crash.*.log
+*.pem
+.aws/
