@@ -13,7 +13,9 @@ permissions:
 env:
   TF_VERSION: "1.10.5"
   AWS_REGION: "ap-south-1"
-  ROLE_ARN: "arn:aws:iam::219818469873:role/github-actions-terraform-role"
+  AWS_DEFAULT_REGION: "ap-south-1"
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
 jobs:
   plan:
@@ -23,12 +25,6 @@ jobs:
     steps:
       - name: 1. Checkout
         uses: actions/checkout@v4
-
-      - name: Configure AWS credentials (OIDC no keys)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ env.ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -68,12 +64,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Configure AWS credentials (OIDC no keys)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ env.ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -122,39 +112,43 @@ jobs:
           echo "== EC2 =="
 
           aws ec2 describe-instances \
-            --instance-ids ${{ steps.out.outputs.instance }} \
-            --query "Reservations[0].Instances[0].[InstanceId, State.Name, PublicIpAddress]" \
+            --instance-ids "${{ steps.out.outputs.instance }}" \
+            --query "Reservations[0].Instances[0].[InstanceId,State.Name,PublicIpAddress]" \
             --output table
 
           echo "== Elastic IP =="
 
           aws ec2 describe-addresses \
-            --public-ips ${{ steps.out.outputs.eip }} \
+            --public-ips "${{ steps.out.outputs.eip }}" \
             --output table
 
           echo "== Security Group =="
 
           aws ec2 describe-security-groups \
-            --group-ids ${{ steps.out.outputs.sg }} \
+            --group-ids "${{ steps.out.outputs.sg }}" \
             --query "SecurityGroups[0].IpPermissions" \
             --output table
 
-          echo "== S3 =="
+          echo "== S3 Bucket Versioning =="
 
           aws s3api get-bucket-versioning \
-            --bucket ${{ steps.out.outputs.bucket }}
+            --bucket "${{ steps.out.outputs.bucket }}"
+
+          echo "== S3 Bucket Encryption =="
 
           aws s3api get-bucket-encryption \
-            --bucket ${{ steps.out.outputs.bucket }}
+            --bucket "${{ steps.out.outputs.bucket }}"
+
+          echo "== S3 Public Access Block =="
 
           aws s3api get-public-access-block \
-            --bucket ${{ steps.out.outputs.bucket }}
+            --bucket "${{ steps.out.outputs.bucket }}"
 
           echo "== IAM Role =="
 
           aws iam get-role \
-            --role-name ${{ steps.out.outputs.role }} \
-            --query "Role.[RoleName, Arn]" \
+            --role-name "${{ steps.out.outputs.role }}" \
+            --query "Role.[RoleName,Arn]" \
             --output table
 
           echo "== Web Server =="
@@ -165,9 +159,10 @@ jobs:
               exit 0
             fi
 
-            echo "Waiting... ($i/30)"
+            echo "Waiting ($i/30)"
             sleep 10
           done
 
           echo "Web server not reachable"
           exit 1
+
